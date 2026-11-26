@@ -511,6 +511,11 @@ const guardarToken = t => { TOKEN = t; guardado.set('rc_token' + SUF, t); if (!t
 // Quién eres, guardado: así la página abre al instante sin esperar al servidor.
 const guardarYo = y => guardado.set('rc_yo' + SUF, y ? JSON.stringify(y) : null);
 let YO = (() => { try { return JSON.parse(guardado.get('rc_yo' + SUF) || 'null'); } catch { return null; } })();
+// 26-11-2026 (caso Lizy): su teléfono tenía guardado un «quién eres» de ADMIN con la sesión de ELLA → veía la barra de admin.
+// La sesión lleva el correo dentro (token = base64 + firma): si el guardado no es de ese correo, no se usa.
+const correoDelToken = t => { try { const r = String(t || '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+  return (JSON.parse(atob(r + '='.repeat((4 - r.length % 4) % 4))).c || '').toLowerCase(); } catch { return ''; } };
+if (YO && (!TOKEN || (YO.correo || '').toLowerCase() !== correoDelToken(TOKEN))) { YO = null; guardarYo(null); }
 
 function toast(t){ const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 2800); }
 
@@ -1527,15 +1532,28 @@ setInterval(async () => {
   if (!TOKEN) return pantallaLogin();
   const yaAbierta = !!YO;
   if (yaAbierta) arrancar();
+  if (!(await verificarYo()) && !yaAbierta && TOKEN) setTimeout(() => location.reload(), 4000);   // sin internet: reintenta
+})();
+// Pregunta al servidor quién eres (siempre TÚ, nunca la persona de «Ver como»). Un 401 manda al login.
+// Si el rol o el nombre cambiaron, vuelve a pintar la página con el rol correcto.
+async function verificarYo(){
+  if (!TOKEN) return false;
   try {
-    const y = await api('/api/yo', null, 'GET', true);   // siempre TÚ, nunca la persona de «Ver como». Un 401 manda al login (sesión vencida o cuenta apagada)
+    const y = await api('/api/yo', null, 'GET', true);
     if (y.token) guardarToken(y.token);        // la sesión se renueva 90 días en cada visita
     delete y.token;
-    const cambioRol = !YO || YO.rol !== y.rol || YO.nombre !== y.nombre;
+    const cambio = !YO || YO.rol !== y.rol || YO.nombre !== y.nombre || YO.correo !== y.correo;
     YO = y; guardarYo(y);
-    if (!yaAbierta || cambioRol) arrancar();
-  } catch { if (!yaAbierta && TOKEN) setTimeout(() => location.reload(), 4000); }   // sin internet: reintenta
-})();
+    if (cambio) arrancar();
+    verificarYo.t = Date.now();
+    return true;
+  } catch { return false; }
+}
+// 26-11-2026: el navegador del teléfono (sobre todo el de la app de Google) deja la pestaña viva días sin recargarla,
+// así que también se pregunta al volver a la pestaña (como mucho 1 vez por minuto).
+const reverificar = () => { if (document.visibilityState === 'visible' && TOKEN && Date.now() - (verificarYo.t || 0) > 60000) verificarYo(); };
+document.addEventListener('visibilitychange', reverificar);
+addEventListener('pageshow', e => { if (e.persisted) { verificarYo.t = 0; reverificar(); } });
 </script>
 </body>
 </html>
