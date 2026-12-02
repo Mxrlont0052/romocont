@@ -582,7 +582,8 @@ let VER = (() => { try { return JSON.parse(guardado.get('rc_ver' + SUF) || 'null
 const rolUI = () => VER ? VER.rol : (YO && YO.rol);
 const bonito = n => String(n || '').toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
 const nombreUI = () => bonito(VER ? VER.nombre : YO.nombre);
-const edita = () => YO && (rolUI() === 'EDITOR' || rolUI() === 'ADMIN');
+const edita = () => YO && ['EDITOR', 'ADMIN', 'PUBLICADOR'].includes(rolUI());   // Lizy también edita (Marlon, 1-12-2026)
+const PUB_VE = ['publicar', 'subir', 'edits', 'cambios', 'registrar'];   // Lizy (PUBLICADOR): Publicar + Subir + ROMO EDITS
 
 /* ───── entrar / salir ───── */
 function pantallaLogin(){
@@ -629,7 +630,7 @@ function arrancar(){
 // Vista que le toca a cada rol: PUBLICADOR → Publicar; EDITOR/ADMIN → ROMO EDITS; SUBIDOR → Subir.
 function vistaInicial(v){
   const r = rolUI();
-  if (r === 'PUBLICADOR') return 'publicar';
+  if (r === 'PUBLICADOR') return PUB_VE.includes(v) ? v : 'publicar';
   if (r === 'ADMIN' && (v === 'publicar' || v === 'programar' || v === 'vivo' || v === 'ana' || v === 'punt' || DASH.includes(v))) return v;
   if (r === 'ADMIN' && !v) return 'inicio';
   if (edita() && ['edits', 'cambios', 'subir', 'registrar'].includes(v)) return v;
@@ -638,10 +639,10 @@ function vistaInicial(v){
 
 function aplicarRol(){
   $$('[data-rol="edita"]').forEach(e => e.classList.toggle('hidden', !edita()));
-  // Lizy (PUBLICADOR) ve SOLO «Publicar»: ni Subir ni Dashboard (Marlon, 20-10-2026). El Dashboard es de admins.
+  // Lizy (PUBLICADOR) ve Publicar + Subir + ROMO EDITS, sin Dashboard (Marlon, 1-12-2026). El Dashboard es de admins.
   $$('[data-rol="dash"]').forEach(e => e.classList.toggle('hidden', rolUI() !== 'ADMIN'));
   $$('[data-rol="publica"]').forEach(e => e.classList.toggle('hidden', !(rolUI() === 'ADMIN' || rolUI() === 'PUBLICADOR')));
-  $$('[data-rol="sube"]').forEach(e => e.classList.toggle('hidden', rolUI() === 'PUBLICADOR'));
+  $$('[data-rol="sube"]').forEach(e => e.classList.toggle('hidden', false));   // todos suben (Lizy también desde 1-12-2026)
   $$('#verLista [data-ver]').forEach(b => b.setAttribute('aria-checked', b.dataset.ver === (VER ? VER.clave : '')));
   $('#viendo').classList.toggle('hidden', !VER);
   document.documentElement.toggleAttribute('data-ver', !!VER);   // la piel apaga lo que escribe (solo lectura)
@@ -672,7 +673,7 @@ const DASH = ['inicio', 'pend', 'videos', 'rep'];
 function ir(v){
   if ((DASH.includes(v) || v === 'programar' || v === 'vivo' || v === 'ana' || v === 'punt') && rolUI() !== 'ADMIN') v = vistaInicial('');
   if ((v === 'cambios' || v === 'registrar') && !edita()) v = 'subir';
-  if (rolUI() === 'PUBLICADOR') v = 'publicar';
+  if (rolUI() === 'PUBLICADOR' && !PUB_VE.includes(v)) v = 'publicar';
   if (v === 'publicar' && !(rolUI() === 'ADMIN' || rolUI() === 'PUBLICADOR')) v = vistaInicial('');
   VISTA = v; history.replaceState(null, '', '#' + v);
   const esDash = DASH.includes(v);
